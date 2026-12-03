@@ -285,7 +285,7 @@ You can also run the script manually: `./scripts/docker-build-push.sh`.
 
 ### GitLab CI
 
-[`.gitlab-ci.yml`](.gitlab-ci.yml) builds and pushes the image on pushes to `dev` (`:dev`) and on `vX.Y.Z` tags. It always pushes to the GitLab registry; set the masked CI/CD variables `DOCKERHUB_TOKEN` (Docker Hub) and `GH_TOKEN` (classic GitHub PAT with `repo` and `write:packages`, for ghcr.io and GitHub releases) to publish there too. GitHub Actions are not used.
+[`.gitlab-ci.yml`](.gitlab-ci.yml) builds and pushes the image on pushes to `dev` (`:dev`) and on `vX.Y.Z` tags. It always pushes to the GitLab registry; set the masked CI/CD variables `DOCKERHUB_TOKEN` (Docker Hub) and `GHCR_TOKEN` (classic GitHub PAT with `write:packages`, for ghcr.io) and `GH_TOKEN` (Contents RW on the GitHub repo, for GitHub releases) to publish there too. GitHub Actions are not used.
 
 ## License
 

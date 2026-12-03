@@ -7,8 +7,10 @@
 # Images go to the GitLab registry always, and to Docker Hub / ghcr.io when their token is set.
 # Project CI/CD variables (masked, not protected):
 #   DOCKERHUB_TOKEN  Docker Hub access token for darknetz
-#   GH_TOKEN         classic GitHub PAT for Darknetzz with repo + write:packages
-#                    (ghcr.io push and GitHub release; fine-grained PATs can't push to ghcr.io)
+#   GHCR_TOKEN       classic GitHub PAT for Darknetzz with write:packages (fine-grained PATs
+#                    can't push to ghcr.io)
+#   GH_TOKEN         GitHub token with Contents RW on the repo, for the GitHub release
+#                    (already set instance-wide)
 
 workflow:
   rules:
@@ -57,11 +59,11 @@ docker:
       else
         echo "DOCKERHUB_TOKEN not set: skipping Docker Hub"
       fi
-      if [ -n "${GH_TOKEN:-}" ]; then
-        echo "$GH_TOKEN" | docker login -u "$GHCR_USER" --password-stdin ghcr.io
+      if [ -n "${GHCR_TOKEN:-}" ]; then
+        echo "$GHCR_TOKEN" | docker login -u "$GHCR_USER" --password-stdin ghcr.io
         images="$images $GHCR_IMAGE"
       else
-        echo "GH_TOKEN not set: skipping ghcr.io"
+        echo "GHCR_TOKEN not set: skipping ghcr.io"
       fi
 
       docker pull "$CI_REGISTRY_IMAGE:$cache" || true
