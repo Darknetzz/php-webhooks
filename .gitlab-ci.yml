@@ -21,7 +21,7 @@ workflow:
 variables:
   DOCKERHUB_IMAGE: darknetz/php-webhooks
   DOCKERHUB_USER: darknetz
-  GHCR_IMAGE: ghcr.io/darknetz/php-webhooks
+  GHCR_IMAGE: ghcr.io/darknetzz/php-webhooks
   GHCR_USER: Darknetzz
   GITHUB_REPO: Darknetzz/php-webhooks
 

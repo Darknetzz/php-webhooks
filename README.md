@@ -71,7 +71,7 @@ volumes:
 Pull from Docker Hub, GitHub Container Registry or the GitLab registry instead of building locally:
    ```bash
    # Pull image
-   docker pull darknetz/php-webhooks:latest # or ghcr.io/darknetz/php-webhooks, registry.roste.org/kriss/php-webhooks
+   docker pull darknetz/php-webhooks:latest # or ghcr.io/darknetzz/php-webhooks, registry.roste.org/kriss/php-webhooks
    # Run container
    docker run -d -p 8567:80 -v "$(pwd)/.env:/var/www/html/.env:ro" -v webhooks_data:/var/www/html/data --name webhooks darknetz/php-webhooks:latest
    ```
