@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-04
+
+
 - **CI**: moved to GitLab CI (`.gitlab-ci.yml`) with GitHub as a push mirror; GitHub Actions workflows removed. Images go to the GitLab registry, Docker Hub and ghcr.io on pushes to `dev` and on `vX.Y.Z` tags, which also create GitLab and GitHub releases.
 - **Visibility label**: "Requests public" is combined with listing visibility in one phrase (e.g. "Listed publicly & requests public"); single `visibility_label` partial handles both. Private webhooks never show public requests.
 - **Public requests**: Private (unlisted) webhooks can no longer have public request logs: enforced in create/update (requests_public forced false when not listed), public requests route requires listing, and UI only shows "Show requests publicly" when "List on public page" is checked.
