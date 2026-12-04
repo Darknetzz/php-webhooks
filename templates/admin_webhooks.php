@@ -13,6 +13,7 @@ $createSlugFromName = $createSlugFromName ?? true;
 $createResponseStatusCode = $createResponseStatusCode ?? 200;
 $createResponseHeaders = $createResponseHeaders ?? '';
 $createResponseBody = $createResponseBody ?? '';
+$randomSlugLength = \App\WebhookRepository::randomSlugLength();
 ob_start();
 ?>
 <h1>Create Webhook</h1>
@@ -23,6 +24,7 @@ ob_start();
 <div class="card" style="margin-bottom: 2rem;">
     <h2 style="font-size: 1.1rem; margin-bottom: 0.75rem;">Create webhook</h2>
     <form method="post" action="" id="create-webhook-form">
+        <?php csrf_field(); ?>
         <div class="form-section">
             <h3 class="form-section-title">Basic</h3>
             <div class="form-group">
@@ -41,17 +43,23 @@ ob_start();
                     <input type="checkbox" name="slug_from_name" id="slug_from_name" value="1" <?= $createSlugFromName ? 'checked' : '' ?>>
                     Create slug from name
                 </label>
-                <div class="hint">When checked, the URL path is derived from the name if you leave the slug empty. When unchecked, a random slug (10–30 characters) is generated.</div>
+                <div class="hint">When checked, the URL path is derived from the name if you leave the slug empty. When unchecked, a random hexadecimal slug (<?= (int) $randomSlugLength ?> characters, set in Admin → Site settings) is generated.</div>
             </div>
             <div class="form-group" id="slug-field-wrap">
                 <label for="slug">Custom slug (optional)</label>
                 <input type="text" id="slug" name="slug" placeholder="my-api-hook" pattern="[a-zA-Z0-9_-]+" title="Letters, numbers, underscore, hyphen only" value="<?= e($createSlug) ?>">
                 <div class="hint">Letters, numbers, underscore, hyphen only. Overrides “Create slug from name” when set.</div>
-                <div class="hint" id="slug-preview-wrap" style="margin-top: 0.25rem;">URL will be: <strong><?= e($webhookBaseUrl) ?>/w/<span id="slug-preview">my-api-hook</span></strong></div>
+                <div class="webhook-url-preview" id="slug-preview-wrap" role="status" aria-live="polite" aria-atomic="true">
+                    <div class="webhook-url-preview-label">Webhook URL</div>
+                    <div class="webhook-url-preview-value"><?= e($webhookBaseUrl) ?>/w/<span id="slug-preview">my-api-hook</span></div>
+                </div>
             </div>
             <div class="form-group" id="random-slug-hint" style="display: none;">
                 <input type="hidden" name="slug_random" id="slug-random" value="">
-                <div class="hint">URL: <strong><?= e($webhookBaseUrl) ?>/w/<span id="random-slug-url-preview"></span></strong></div>
+                <div class="webhook-url-preview" role="status" aria-live="polite" aria-atomic="true">
+                    <div class="webhook-url-preview-label">Webhook URL</div>
+                    <div class="webhook-url-preview-value"><?= e($webhookBaseUrl) ?>/w/<span id="random-slug-url-preview"></span></div>
+                </div>
             </div>
         </div>
         <div class="form-section">
@@ -93,6 +101,7 @@ ob_start();
 </div>
 <script>
 (function () {
+    var slugLen = <?= (int) $randomSlugLength ?>;
     var form = document.getElementById('create-webhook-form');
     var nameEl = document.getElementById('name');
     var slugEl = document.getElementById('slug');
@@ -105,10 +114,7 @@ ob_start();
     function slugify(s) {
         return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || '';
     }
-    function randomHexSample(minLen, maxLen) {
-        minLen = minLen || 10;
-        maxLen = maxLen || 30;
-        var len = minLen + Math.floor(Math.random() * (maxLen - minLen + 1));
+    function randomHexSample(len) {
         var hex = '0123456789abcdef';
         var out = '';
         for (var i = 0; i < len; i++) out += hex[Math.floor(Math.random() * 16)];
@@ -119,7 +125,7 @@ ob_start();
         if (slugFieldWrap) slugFieldWrap.style.display = fromName ? 'block' : 'none';
         if (randomSlugHint) randomSlugHint.style.display = fromName ? 'none' : 'block';
         if (!fromName) {
-            var sample = randomHexSample(10, 30);
+            var sample = randomHexSample(slugLen);
             if (slugRandomInput) slugRandomInput.value = sample;
             if (randomSlugUrlPreview) randomSlugUrlPreview.textContent = sample;
         }
@@ -130,7 +136,7 @@ ob_start();
         var fromName = slugFromNameEl && slugFromNameEl.checked;
         var slug = (slugEl && slugEl.value.trim()) || '';
         if (!fromName && !slug) {
-            var sample = slugRandomInput ? slugRandomInput.value : randomHexSample(10, 30);
+            var sample = slugRandomInput ? slugRandomInput.value : randomHexSample(slugLen);
             previewEl.textContent = sample || '(random)';
             return;
         }
@@ -166,6 +172,7 @@ ob_start();
                 <a href="<?= e($baseUrl) ?>/admin/webhooks/<?= $w->id ?>/requests" class="btn btn-ghost btn-icon-only" aria-label="View requests" title="View requests"><svg class="icon" aria-hidden="true"><use href="#icon-eye"/></svg></a>
                 <button type="button" class="btn btn-ghost btn-icon-only btn-edit-webhook" aria-label="Edit"><svg class="icon" aria-hidden="true"><use href="#icon-edit"/></svg></button>
                 <form method="post" action="<?= e($baseUrl) ?>/admin/webhooks/<?= $w->id ?>/delete" style="display: inline;" onsubmit="return confirm('Delete this webhook and all its request history?');">
+                    <?php csrf_field(); ?>
                     <button type="submit" class="btn btn-danger btn-icon-only" aria-label="Delete"><svg class="icon" aria-hidden="true"><use href="#icon-trash"/></svg></button>
                 </form>
             </div>

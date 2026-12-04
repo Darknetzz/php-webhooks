@@ -190,6 +190,15 @@ if (!function_exists('base_url')) {
             $configuredHost = parse_url($configured, PHP_URL_HOST);
             $requestHost = parse_url('http://' . $host, PHP_URL_HOST) ?: $host;
             if ($configuredHost !== null && $configuredHost !== false && strcasecmp($configuredHost, $requestHost) === 0) {
+                // If the request has a non-default port (e.g. localhost:5030) but APP_URL has no port or default port,
+                // use request base so asset/link URLs work (avoids net::ERR_CONNECTION_REFUSED when running in Docker).
+                $requestPort = parse_url('http://' . $host, PHP_URL_PORT);
+                $configuredPort = parse_url($configured, PHP_URL_PORT);
+                $requestHasNonDefaultPort = $requestPort !== null && $requestPort !== 80 && $requestPort !== 443;
+                $configuredHasNoPortOrDefault = $configuredPort === null || $configuredPort === 80 || $configuredPort === 443;
+                if ($requestHasNonDefaultPort && $configuredHasNoPortOrDefault) {
+                    return $requestBase;
+                }
                 $configuredPath = parse_url($configured, PHP_URL_PATH);
                 $configuredHasPath = $configuredPath !== null && $configuredPath !== '' && $configuredPath !== '/';
                 $hasSubpath = $scriptDir !== '' && $scriptDir !== '/';
@@ -224,6 +233,79 @@ if (!function_exists('redirect')) {
     {
         header('Location: ' . $url, true, $code);
         exit;
+    }
+}
+
+/** Return a safe in-app redirect path (must start with /, no protocol-relative or off-site URLs). */
+if (!function_exists('safe_redirect_path')) {
+    function safe_redirect_path(string $path): string
+    {
+        $path = trim($path);
+        if ($path === '' || $path[0] !== '/' || str_contains($path, '//') || str_contains($path, ':')
+            || str_contains($path, "\n") || str_contains($path, "\r") || str_contains($path, '@')) {
+            return '/';
+        }
+        return $path;
+    }
+}
+
+/** CSRF token for the current session. */
+if (!function_exists('csrf_token')) {
+    function csrf_token(): string
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            auth();
+        }
+        if (empty($_SESSION['_csrf_token']) || !is_string($_SESSION['_csrf_token'])) {
+            $_SESSION['_csrf_token'] = bin2hex(random_bytes(32));
+        }
+        return $_SESSION['_csrf_token'];
+    }
+}
+
+/** Hidden input for CSRF protection in forms. */
+if (!function_exists('csrf_field')) {
+    function csrf_field(): void
+    {
+        echo '<input type="hidden" name="_csrf" value="' . e(csrf_token()) . '">';
+    }
+}
+
+/** Verify CSRF token on POST; aborts with 403 on failure. */
+if (!function_exists('csrf_verify')) {
+    function csrf_verify(): void
+    {
+        $token = $_POST['_csrf'] ?? '';
+        if (!is_string($token) || $token === '' || !hash_equals(csrf_token(), $token)) {
+            http_response_code(403);
+            header('Content-Type: text/plain; charset=utf-8');
+            echo 'Invalid or missing CSRF token. Please go back and try again.';
+            exit;
+        }
+    }
+}
+
+/** Header names redacted from webhook request logs (case-insensitive). */
+if (!function_exists('sensitive_log_header_names')) {
+    function sensitive_log_header_names(): array
+    {
+        return ['cookie', 'authorization', 'proxy-authorization', 'x-api-key', 'x-auth-token'];
+    }
+}
+
+/** Redact sensitive values before persisting or displaying request headers. */
+if (!function_exists('sanitize_logged_headers')) {
+    function sanitize_logged_headers(array $headers): array
+    {
+        $sensitive = sensitive_log_header_names();
+        $out = [];
+        foreach ($headers as $name => $value) {
+            if (!is_string($name)) {
+                continue;
+            }
+            $out[$name] = in_array(strtolower($name), $sensitive, true) ? '[redacted]' : $value;
+        }
+        return $out;
     }
 }
 

@@ -1,5 +1,8 @@
 # PHP Webhooks
 
+<p align="center"><img src="docs/images/banner-gradient.png" alt="php-webhooks" width="720"></p>
+
+
 A simple self-hosted app to create, edit, and delete webhooks and view requests sent to them.
 
 ## Features
@@ -47,9 +50,9 @@ services:
       - "8567:80"
     environment:
       APP_SECRET: ${APP_SECRET}
-      APP_ENV: ${APP_ENV:-production}
-      APP_DEBUG: ${APP_DEBUG:-0}
-      APP_URL: ${APP_URL:-http://localhost/webhooks/public}
+      APP_ENV: production
+      APP_DEBUG: 0
+      APP_URL: http://localhost:8567
       # APP_URL_PUBLIC: ${APP_URL_PUBLIC:-https://webhooks.example.com}
       # APP_BASE_PATH: ${APP_BASE_PATH:-webhooks/public}
       DB_DRIVER: ${DB_DRIVER:-sqlite}
@@ -61,17 +64,18 @@ services:
 volumes:
   webhooks_data:
 ```
+   If you map a different host port (e.g. `5030:80`), set `APP_URL` to that URL (e.g. `http://localhost:5030`), or the app will use the port you're visiting from for links and assets.
 
 **Option 1: Pre-built images**
 
-Pull from Docker Hub or GitHub Container Registry instead of building locally:
+Pull from Docker Hub, GitHub Container Registry or the GitLab registry instead of building locally:
    ```bash
    # Pull image
-   docker pull darknetz/php-webhooks:latest # alternatively ghcr.io/Darknetzz/php-webhooks
+   docker pull darknetz/php-webhooks:latest # or ghcr.io/darknetzz/php-webhooks, registry.roste.org/kriss/php-webhooks
    # Run container
    docker run -d -p 8567:80 -v "$(pwd)/.env:/var/www/html/.env:ro" -v webhooks_data:/var/www/html/data --name webhooks darknetz/php-webhooks:latest
    ```
-   Image: [darknetz/php-webhooks](https://hub.docker.com/repository/docker/darknetz/php-webhooks). For ghcr.io use `ghcr.io/<owner>/<repo>:latest` when the repo publishes it.
+   Image: [darknetz/php-webhooks](https://hub.docker.com/repository/docker/darknetz/php-webhooks). Tags: `latest` and `X.Y.Z` / `X.Y` for releases, `dev` for the `dev` branch.
 
 **Option 2: Build and run**
 
@@ -245,7 +249,7 @@ data/             # SQLite DB (created automatically, gitignored)
 
 The `dev` branch is created from `main` and pushed once (already done for this repo).
 
-**Branch protection:** `main` has a protection rule (e.g. require a pull request before merging). Configure or adjust it in **GitHub → Settings → Branches**.
+**Branch protection:** `main` has a protection rule (e.g. require a pull request before merging). Configure or adjust it in **GitLab → Settings → Repository → Protected branches**.
 
 ### Changelog
 
@@ -253,22 +257,16 @@ The `dev` branch is created from `main` and pushed once (already done for this r
 
 ### Releasing a new version
 
-1. **Run the Release workflow**  
-   In GitHub: **Actions → Release → Run workflow**. Enter the version (e.g. `1.1.0`, no `v` prefix). The workflow will:
-   - Update CHANGELOG.md on `dev` (replace `[Unreleased]` with the new version and date, add a new `[Unreleased]`).
-   - Commit and push to `dev`.
-   - Open a pull request **dev → main**.
-   - Create tag `vX.Y.Z` and publish a GitHub Release (which triggers the Docker build and push).
+The source of truth is GitLab (`gitlab.roste.org/kriss/php-webhooks`); GitHub is a read-only push mirror.
 
-2. **Merge the release PR**  
-   Merge the created PR (dev → main) in the GitHub UI. That syncs `main` with the release. The Docker image `:latest` is updated when a release is published (CI does not push on every merge to main).
+1. **Run the release script** on `dev`: `./scripts/release.sh`. It shows the last version, asks for the next one, summarizes the changelog, then updates CHANGELOG.md, commits, tags `vX.Y.Z` and pushes. It can also merge `dev` into `main` for you.
+2. **GitLab CI does the rest** on the tag: builds and pushes the image (`:X.Y.Z`, `:X.Y`, `:latest`), creates a GitLab release and, once the mirror has synced the tag, a GitHub release, both with the CHANGELOG section as notes.
 
-3. **Optional local script**  
-   You can run `./scripts/release.sh` interactively (shows last version, asks for next, summarizes changelog, then commits and pushes the tag), or `./scripts/release.sh <version> [YYYY-MM-DD]` to update CHANGELOG only (e.g. for CI); the workflow uses the non-interactive form. When running the script interactively, you can choose to update the main branch (merge dev into main) so you don't have to open a PR manually. If `main` is protected, the script will try to create and merge a PR via the GitHub CLI (`gh`), or you can merge the PR yourself.
+`./scripts/release.sh <version> [YYYY-MM-DD]` only updates CHANGELOG.md, if you'd rather commit and tag by hand.
 
 ## Publishing the image
 
-### Local pre-push hook (no GitHub Actions)
+### Local pre-push hook (no CI)
 
 Build and push the image from your machine when you push `main`. Uses your existing `docker login`.
 
@@ -281,13 +279,13 @@ Build and push the image from your machine when you push `main`. Uses your exist
    ```bash
    cp scripts/pre-push.sample .git/hooks/pre-push && chmod +x .git/hooks/pre-push
    ```
-3. Optional: install the pre-push hook so that when you push to `main`, `scripts/docker-build-push.sh` runs and pushes `darknetz/php-webhooks:latest` (and `:tag` if the commit is tagged). To also push to ghcr.io, set `GHCR_IMAGE=ghcr.io/owner/repo` in your environment. CI pushes images on **release published** and on **push to dev** (not on every push to main), to avoid accumulating many untagged digests.
+3. Optional: install the pre-push hook so that when you push to `main`, `scripts/docker-build-push.sh` runs and pushes `darknetz/php-webhooks:latest` (and `:tag` if the commit is tagged). To also push to ghcr.io, set `GHCR_IMAGE=ghcr.io/owner/repo` in your environment. CI pushes images on **`vX.Y.Z` tags** and on **push to dev** (not on every push to main), to avoid accumulating many untagged digests.
 
 You can also run the script manually: `./scripts/docker-build-push.sh`.
 
-### GitHub Actions (optional)
+### GitLab CI
 
-The repo also includes `.github/workflows/docker-publish.yml` if you prefer CI to build and push on push/release. See the workflow file and repo Settings → Secrets for setup.
+[`.gitlab-ci.yml`](.gitlab-ci.yml) builds and pushes the image on pushes to `dev` (`:dev`) and on `vX.Y.Z` tags. It always pushes to the GitLab registry; set the masked CI/CD variables `DOCKERHUB_TOKEN` (Docker Hub) and `GHCR_TOKEN` (classic GitHub PAT with `write:packages`, for ghcr.io) and `GH_TOKEN` (Contents RW on the GitHub repo, for GitHub releases) to publish there too. GitHub Actions are not used.
 
 ## License
 

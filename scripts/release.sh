@@ -2,7 +2,7 @@
 # Release helper: update CHANGELOG, optionally create and push tag.
 #
 # Non-interactive (for CI / hooks): scripts/release.sh <version> [date]
-#   Updates CHANGELOG only. Use in GitHub Actions or scripts.
+#   Updates CHANGELOG only.
 #
 # Interactive: scripts/release.sh
 #   Shows last release, asks for next version, shows unreleased changelog,

@@ -49,7 +49,7 @@ if ($config['debug'] && $uri === '/--db-check') {
 if (preg_match('#^/w/([a-zA-Z0-9_-]+)/requests$#', $uri, $m)) {
     $slug = $m[1];
     $webhook = WebhookRepository::findBySlug($slug);
-    if (!$webhook || !$webhook->requests_public) {
+    if (!$webhook || !$webhook->is_public || !$webhook->requests_public) {
         header('HTTP/1.1 404 Not Found');
         require dirname(__DIR__) . '/templates/404.php';
         exit;
@@ -69,6 +69,10 @@ if (preg_match('#^/w/([a-zA-Z0-9_-]+)$#', $uri, $m)) {
 
 // Start session before any output (templates call auth() which needs session)
 auth();
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    csrf_verify();
+}
 
 // Ensure DB and tables exist
 try {
@@ -109,7 +113,7 @@ if ($uri === '/login') {
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $user = auth()->login((string) ($_POST['username'] ?? ''), (string) ($_POST['password'] ?? ''));
         if ($user) {
-            redirect(base_url() . ($_POST['redirect'] ?? '/'));
+            redirect(base_url() . safe_redirect_path((string) ($_POST['redirect'] ?? '/')));
         }
         $loginError = 'Invalid username or password.';
     }
@@ -171,24 +175,37 @@ if ($uri === '/settings') {
     if (!$user) {
         redirect(base_url() . '/login?redirect=' . urlencode($uri));
     }
-    $passwordError = null;
-    $passwordSuccess = false;
+    $base = rtrim(base_url(), '/');
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_password'])) {
         $current = (string) ($_POST['current_password'] ?? '');
         $newPass = (string) ($_POST['new_password'] ?? '');
         $confirm = (string) ($_POST['new_password_confirm'] ?? '');
         if ($current === '' || $newPass === '' || $confirm === '') {
-            $passwordError = 'All fields are required.';
-        } elseif (strlen($newPass) < 8) {
-            $passwordError = 'New password must be at least 8 characters.';
-        } elseif ($newPass !== $confirm) {
-            $passwordError = 'New password and confirmation do not match.';
-        } elseif (!password_verify($current, UserRepository::getPasswordHash($user->id))) {
-            $passwordError = 'Current password is incorrect.';
-        } else {
-            UserRepository::update($user->id, ['password' => $newPass]);
-            $passwordSuccess = true;
+            redirect($base . '/settings?password_err=empty');
         }
+        if (strlen($newPass) < 8) {
+            redirect($base . '/settings?password_err=len');
+        }
+        if ($newPass !== $confirm) {
+            redirect($base . '/settings?password_err=match');
+        }
+        if (!password_verify($current, UserRepository::getPasswordHash($user->id))) {
+            redirect($base . '/settings?password_err=current');
+        }
+        UserRepository::update($user->id, ['password' => $newPass]);
+        redirect($base . '/settings?password=ok');
+    }
+    $passwordError = null;
+    $passwordSuccess = isset($_GET['password']) && (string) $_GET['password'] === 'ok';
+    $err = isset($_GET['password_err']) ? (string) $_GET['password_err'] : '';
+    if ($err !== '') {
+        $passwordError = match ($err) {
+            'empty' => 'All fields are required.',
+            'len' => 'New password must be at least 8 characters.',
+            'match' => 'New password and confirmation do not match.',
+            'current' => 'Current password is incorrect.',
+            default => null,
+        };
     }
     require dirname(__DIR__) . '/templates/settings.php';
     exit;
@@ -216,8 +233,10 @@ if (preg_match('#^/admin/webhooks$#', $uri)) {
                 $slug = $slugFromName !== '' ? $slugFromName : WebhookRepository::generateRandomSlug();
             } else {
                 $candidate = preg_replace('/[^a-zA-Z0-9_-]/', '', $rawSlugRandom);
-                if ($candidate !== '' && strlen($candidate) >= 10 && strlen($candidate) <= 30) {
-                    $slug = $candidate;
+                $randLen = WebhookRepository::randomSlugLength();
+                $hexOk = $candidate !== '' && strlen($candidate) === $randLen && ctype_xdigit($candidate);
+                if ($hexOk) {
+                    $slug = strtolower($candidate);
                 } else {
                     $slug = WebhookRepository::generateRandomSlug();
                 }
@@ -225,7 +244,7 @@ if (preg_match('#^/admin/webhooks$#', $uri)) {
         }
         $desc = trim((string) ($_POST['description'] ?? ''));
         $isPublic = isset($_POST['is_public']);
-        $requestsPublic = isset($_POST['requests_public']);
+        $requestsPublic = $isPublic && isset($_POST['requests_public']);
         $responseStatusCode = (int) ($_POST['response_status_code'] ?? 200);
         $responseStatusCode = max(100, min(599, $responseStatusCode));
         $responseHeaders = trim((string) ($_POST['response_headers'] ?? ''));
@@ -289,12 +308,13 @@ if (preg_match('#^/admin/webhooks/(\d+)/edit$#', $uri, $m)) {
         $allowedMethods = isset($_POST['allowed_methods']) && is_array($_POST['allowed_methods'])
             ? implode(',', array_map('strtoupper', array_filter($_POST['allowed_methods'])))
             : '';
+        $updateIsPublic = isset($_POST['is_public']);
         WebhookRepository::update($id, [
             'name' => trim((string) ($_POST['name'] ?? '')),
             'slug' => preg_replace('/[^a-zA-Z0-9_-]/', '', (string) ($_POST['slug'] ?? '')) ?: $webhook->slug,
             'description' => trim((string) ($_POST['description'] ?? '')),
-            'is_public' => isset($_POST['is_public']),
-            'requests_public' => isset($_POST['requests_public']),
+            'is_public' => $updateIsPublic,
+            'requests_public' => $updateIsPublic && isset($_POST['requests_public']),
             'response_status_code' => $responseStatusCode,
             'response_headers' => trim((string) ($_POST['response_headers'] ?? '')),
             'response_body' => trim((string) ($_POST['response_body'] ?? '')),
@@ -372,7 +392,7 @@ if ($uri === '/admin') {
 // Admin: site settings — admin panel only
 if ($uri === '/admin/settings') {
     $user = require_admin_panel($uri);
-    $settingsSaved = false;
+    $base = rtrim(base_url(), '/');
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $section = $_POST['settings_section'] ?? '';
         if ($section === 'general') {
@@ -383,7 +403,7 @@ if ($uri === '/admin/settings') {
                 SiteSettings::set(SiteSettings::KEY_PRIMARY_COLOR, $accent);
                 SiteSettings::set(SiteSettings::KEY_PRIMARY_COLOR_HOVER, $hover ?? hex_darken($accent, -12));
             }
-            $settingsSaved = true;
+            redirect($base . '/admin/settings?saved=1');
         } elseif ($section === 'webhooks') {
             SiteSettings::set(SiteSettings::KEY_WEBHOOK_TESTING_ENABLED, isset($_POST['webhook_testing_enabled']) ? '1' : '0');
             SiteSettings::set(SiteSettings::KEY_ALLOW_SPECIFY_TEST_URL, isset($_POST['allow_specify_test_url']) ? '1' : '0');
@@ -391,12 +411,16 @@ if ($uri === '/admin/settings') {
             SiteSettings::set(SiteSettings::KEY_MAX_WEBHOOKS_PER_USER, (string) max(0, $maxWebhooks));
             $testTimeout = (int) ($_POST['webhook_test_timeout_seconds'] ?? 30);
             SiteSettings::set(SiteSettings::KEY_WEBHOOK_TEST_TIMEOUT_SECONDS, (string) max(5, min(300, $testTimeout)));
-            $settingsSaved = true;
+            $randomSlugLen = (int) ($_POST['random_slug_length'] ?? 20);
+            $randomSlugLen = max(WebhookRepository::RANDOM_SLUG_LENGTH_MIN, min(WebhookRepository::RANDOM_SLUG_LENGTH_MAX, $randomSlugLen));
+            SiteSettings::set(SiteSettings::KEY_RANDOM_SLUG_LENGTH, (string) $randomSlugLen);
+            redirect($base . '/admin/settings?saved=1');
         } elseif ($section === 'access') {
             SiteSettings::set(SiteSettings::KEY_ALLOW_REGISTRATION, isset($_POST['allow_registration']) ? '1' : '0');
-            $settingsSaved = true;
+            redirect($base . '/admin/settings?saved=1');
         }
     }
+    $settingsSaved = isset($_GET['saved']) && (string) $_GET['saved'] === '1';
     require dirname(__DIR__) . '/templates/admin_settings.php';
     exit;
 }
@@ -418,6 +442,13 @@ if ($uri === '/admin/users') {
     $createError = $createError ?? null;
     $createUsername = $createUsername ?? '';
     $listError = (isset($_GET['error']) && $_GET['error'] === 'edit_self') ? 'You cannot edit your own user here. Use Settings to change your password.' : null;
+    $editId = isset($_GET['edit_id']) ? (int) $_GET['edit_id'] : null;
+    $editUser = null;
+    $editError = null;
+    if ($editId) {
+        $editUser = UserRepository::find($editId);
+        $editError = isset($_GET['edit_error']) ? (string) $_GET['edit_error'] : null;
+    }
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create_username'], $_POST['create_password'])) {
         $username = trim((string) $_POST['create_username']);
         $password = (string) $_POST['create_password'];
@@ -442,7 +473,7 @@ if ($uri === '/admin/users') {
     exit;
 }
 
-// Admin: edit user — admin panel only (cannot edit self)
+// Admin: edit user — admin panel only (cannot edit self). GET redirects to users list; POST from edit modal.
 if (preg_match('#^/admin/users/(\d+)/edit$#', $uri, $m)) {
     $user = require_admin_panel($uri);
     $id = (int) $m[1];
@@ -453,34 +484,34 @@ if (preg_match('#^/admin/users/(\d+)/edit$#', $uri, $m)) {
     if (!$editUser) {
         redirect(base_url() . '/admin/users');
     }
-    $editError = $editError ?? null;
-    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        $username = trim((string) ($_POST['username'] ?? ''));
-        $role = trim((string) ($_POST['role'] ?? $editUser->role));
-        if (!in_array($role, [User::ROLE_USER, User::ROLE_ADMIN, User::ROLE_SUPERADMIN], true)) {
-            $role = $editUser->role;
-        }
-        // Do not demote the last superadmin
-        if ($editUser->isSuperAdmin() && UserRepository::countSuperAdmins() <= 1 && $role !== User::ROLE_SUPERADMIN) {
-            $role = User::ROLE_SUPERADMIN;
-        }
-        if ($username !== '') {
-            $newPassword = (string) ($_POST['password'] ?? '');
-            try {
-                UserRepository::update($id, [
-                    'username' => $username,
-                    'role' => $role,
-                    'password' => $newPassword,
-                ]);
-                redirect(base_url() . '/admin/users');
-            } catch (Throwable $e) {
-                $editError = $config['debug'] ? $e->getMessage() : 'Update failed (username may already exist).';
-            }
-        } else {
-            $editError = 'Username is required.';
-        }
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        redirect(base_url() . '/admin/users');
     }
-    require dirname(__DIR__) . '/templates/admin_user_edit.php';
+    $username = trim((string) ($_POST['username'] ?? ''));
+    $role = trim((string) ($_POST['role'] ?? $editUser->role));
+    if (!in_array($role, [User::ROLE_USER, User::ROLE_ADMIN, User::ROLE_SUPERADMIN], true)) {
+        $role = $editUser->role;
+    }
+    // Do not demote the last superadmin
+    if ($editUser->isSuperAdmin() && UserRepository::countSuperAdmins() <= 1 && $role !== User::ROLE_SUPERADMIN) {
+        $role = User::ROLE_SUPERADMIN;
+    }
+    if ($username !== '') {
+        $newPassword = (string) ($_POST['password'] ?? '');
+        try {
+            UserRepository::update($id, [
+                'username' => $username,
+                'role' => $role,
+                'password' => $newPassword,
+            ]);
+            redirect(base_url() . '/admin/users');
+        } catch (Throwable $e) {
+            $editError = $config['debug'] ? $e->getMessage() : 'Update failed (username may already exist).';
+            redirect(base_url() . '/admin/users?edit_id=' . $id . '&edit_error=' . urlencode($editError));
+        }
+    } else {
+        redirect(base_url() . '/admin/users?edit_id=' . $id . '&edit_error=' . urlencode('Username is required.'));
+    }
     exit;
 }
 

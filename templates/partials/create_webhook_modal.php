@@ -14,6 +14,7 @@ $createResponseBody = $createResponseBody ?? '';
 $createAllowedMethods = $createAllowedMethods ?? [];
 $allowedMethodOptions = $allowedMethodOptions ?? webhook_allowed_method_options();
 $fromAdmin = $fromAdmin ?? false;
+$randomSlugLength = isset($randomSlugLength) ? (int) $randomSlugLength : \App\WebhookRepository::randomSlugLength();
 ?>
 <!-- Create webhook modal -->
 <div class="modal-overlay" id="create-modal" role="dialog" aria-modal="true" aria-labelledby="create-modal-title" <?= $createError ? ' aria-describedby="create-error"' : '' ?>>
@@ -27,6 +28,7 @@ $fromAdmin = $fromAdmin ?? false;
                 <div class="error-msg" id="create-error"><?= e($createError) ?></div>
             <?php endif; ?>
             <form method="post" action="<?= e($baseUrl) ?>/admin/webhooks" id="create-webhook-form">
+                <?php csrf_field(); ?>
                 <?php if ($fromAdmin): ?><input type="hidden" name="from_admin" value="1"><?php endif; ?>
                 <div class="form-section">
                     <div class="form-group">
@@ -51,11 +53,17 @@ $fromAdmin = $fromAdmin ?? false;
                             <label for="create-slug">Custom slug (optional)</label>
                             <input type="text" id="create-slug" name="slug" placeholder="my-api-hook" pattern="[a-zA-Z0-9_-]+" value="<?= e($createSlug) ?>">
                         </div>
-                        <div class="hint">URL: <strong><?= e($webhookBaseUrl) ?>/w/<span id="create-slug-preview">my-api-hook</span></strong></div>
+                        <div class="webhook-url-preview" role="status" aria-live="polite" aria-atomic="true">
+                            <div class="webhook-url-preview-label">Webhook URL</div>
+                            <div class="webhook-url-preview-value"><?= e($webhookBaseUrl) ?>/w/<span id="create-slug-preview">my-api-hook</span></div>
+                        </div>
                     </div>
                     <div class="form-group" id="create-random-slug-hint" style="display: none;">
                         <input type="hidden" name="slug_random" id="create-slug-random" value="">
-                        <div class="hint">URL: <strong><?= e($webhookBaseUrl) ?>/w/<span id="create-random-slug-url-preview"></span></strong></div>
+                        <div class="webhook-url-preview" role="status" aria-live="polite" aria-atomic="true">
+                            <div class="webhook-url-preview-label">Webhook URL</div>
+                            <div class="webhook-url-preview-value"><?= e($webhookBaseUrl) ?>/w/<span id="create-random-slug-url-preview"></span></div>
+                        </div>
                     </div>
                 </div>
                 <div class="form-section">
@@ -126,13 +134,11 @@ $fromAdmin = $fromAdmin ?? false;
     var createRandomSlugUrlPreview = document.getElementById('create-random-slug-url-preview');
     var createSlugRandomInput = document.getElementById('create-slug-random');
     if (createSlugPreview) {
+        var slugLen = <?= (int) $randomSlugLength ?>;
         var slugify = function (s) {
             return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || '';
         };
-        function randomHexSample(minLen, maxLen) {
-            minLen = minLen || 10;
-            maxLen = maxLen || 30;
-            var len = minLen + Math.floor(Math.random() * (maxLen - minLen + 1));
+        function randomHexSample(len) {
             var hex = '0123456789abcdef';
             var out = '';
             for (var i = 0; i < len; i++) out += hex[Math.floor(Math.random() * 16)];
@@ -145,7 +151,7 @@ $fromAdmin = $fromAdmin ?? false;
             if (createRandomSlugHint) createRandomSlugHint.style.display = fromName ? 'none' : 'block';
             if (!fromName && createSlug) createSlug.value = '';
             if (!fromName) {
-                var sample = randomHexSample(10, 30);
+                var sample = randomHexSample(slugLen);
                 if (createSlugRandomInput) createSlugRandomInput.value = sample;
                 if (createRandomSlugUrlPreview) createRandomSlugUrlPreview.textContent = sample;
             }
@@ -154,7 +160,7 @@ $fromAdmin = $fromAdmin ?? false;
             var fromName = createSlugFromName && createSlugFromName.checked;
             var slug = (createSlug && createSlug.value.trim()) || '';
             if (!fromName && !slug) {
-                var sample = createSlugRandomInput ? createSlugRandomInput.value : randomHexSample(10, 30);
+                var sample = createSlugRandomInput ? createSlugRandomInput.value : randomHexSample(slugLen);
                 createSlugPreview.textContent = sample || '(random)';
                 return;
             }

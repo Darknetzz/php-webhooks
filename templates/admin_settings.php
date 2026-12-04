@@ -15,6 +15,8 @@ $maxWebhooksPerUser = (int) (site_setting(\App\SiteSettings::KEY_MAX_WEBHOOKS_PE
 $webhookTestTimeoutSeconds = (int) (site_setting(\App\SiteSettings::KEY_WEBHOOK_TEST_TIMEOUT_SECONDS, '30') ?: '30');
 $webhookTestTimeoutSeconds = max(5, min(300, $webhookTestTimeoutSeconds));
 
+$randomSlugLength = \App\WebhookRepository::randomSlugLength();
+
 // Access & security
 $allowRegistration = site_setting_bool(\App\SiteSettings::KEY_ALLOW_REGISTRATION, false);
 
@@ -31,6 +33,7 @@ ob_start();
 <section class="settings-section card">
     <h2 class="settings-section-title">General</h2>
     <form method="post" action="<?= e($baseUrl) ?>/admin/settings" class="settings-form" id="settings-form-general">
+        <?php csrf_field(); ?>
         <input type="hidden" name="settings_section" value="general">
         <div class="form-group">
             <label for="site_name">Site name</label>
@@ -87,17 +90,18 @@ ob_start();
 <section class="settings-section card">
     <h2 class="settings-section-title">Webhooks</h2>
     <form method="post" action="<?= e($baseUrl) ?>/admin/settings" class="settings-form" id="settings-form-webhooks">
+        <?php csrf_field(); ?>
         <input type="hidden" name="settings_section" value="webhooks">
         <div class="form-group">
             <label class="checkbox-label">
-                <input type="checkbox" name="webhook_testing_enabled" value="1" <?= $webhookTestingEnabled ? 'checked' : '' ?>>
+                <input type="checkbox" id="webhook_testing_enabled" name="webhook_testing_enabled" value="1" <?= $webhookTestingEnabled ? 'checked' : '' ?>>
                 Enable webhook testing
             </label>
             <div class="hint">When enabled, users see a “Test” button next to webhook URLs that opens a modal to send a trial request.</div>
         </div>
         <div class="form-group">
             <label class="checkbox-label">
-                <input type="checkbox" name="allow_specify_test_url" value="1" <?= $allowSpecifyTestUrl ? 'checked' : '' ?> <?= !$webhookTestingEnabled ? 'disabled' : '' ?>>
+                <input type="checkbox" id="allow_specify_test_url" name="allow_specify_test_url" value="1" <?= $allowSpecifyTestUrl ? 'checked' : '' ?> <?= !$webhookTestingEnabled ? 'disabled' : '' ?>>
                 Allow specifying test URL
             </label>
             <div class="hint">When enabled, the URL in the test modal can be edited (e.g. to point to a different endpoint). When disabled, the URL is fixed to the webhook URL.</div>
@@ -112,13 +116,42 @@ ob_start();
             <input type="number" id="max_webhooks_per_user" name="max_webhooks_per_user" value="<?= $maxWebhooksPerUser ?: '' ?>" min="0" step="1" placeholder="0">
             <div class="hint">Maximum webhooks each user can create. Use 0 for unlimited.</div>
         </div>
+        <div class="form-group">
+            <label for="random_slug_length">Random slug length (characters)</label>
+            <input type="number" id="random_slug_length" name="random_slug_length" value="<?= (int) $randomSlugLength ?>" min="<?= (int) \App\WebhookRepository::RANDOM_SLUG_LENGTH_MIN ?>" max="<?= (int) \App\WebhookRepository::RANDOM_SLUG_LENGTH_MAX ?>" step="1">
+            <div class="hint">When users create a webhook without a custom slug, a random hexadecimal slug of this length is used.</div>
+        </div>
         <button type="submit" class="btn btn-primary">Save Webhooks</button>
     </form>
 </section>
+<script>
+(function () {
+    var testing = document.getElementById('webhook_testing_enabled');
+    var allowSpecify = document.getElementById('allow_specify_test_url');
+    if (!testing || !allowSpecify) return;
+    var stashedAllowSpecify = null;
+    function syncAllowSpecifyWithTesting() {
+        if (testing.checked) {
+            allowSpecify.disabled = false;
+            if (stashedAllowSpecify !== null) {
+                allowSpecify.checked = stashedAllowSpecify;
+                stashedAllowSpecify = null;
+            }
+        } else {
+            stashedAllowSpecify = allowSpecify.checked;
+            allowSpecify.disabled = true;
+            allowSpecify.checked = false;
+        }
+    }
+    testing.addEventListener('change', syncAllowSpecifyWithTesting);
+    syncAllowSpecifyWithTesting();
+})();
+</script>
 
 <section class="settings-section card">
     <h2 class="settings-section-title">Access &amp; security</h2>
     <form method="post" action="<?= e($baseUrl) ?>/admin/settings" class="settings-form" id="settings-form-access">
+        <?php csrf_field(); ?>
         <input type="hidden" name="settings_section" value="access">
         <div class="form-group">
             <label class="checkbox-label">
