@@ -1,6 +1,6 @@
 # PHP Webhooks – run with document root = public/
-# Keep major in sync with absolute latest stable (php:8.5-* tracks 8.5.x).
-FROM php:8.5-apache
+# Keep major in sync with absolute latest stable (php:8.6-* tracks 8.6.x).
+FROM php:8.6-apache
 
 # Build-time version and repo (pass from docker build --build-arg or CI)
 ARG GIT_COMMIT=unknown
@@ -12,6 +12,12 @@ ENV APACHE_DOCUMENT_ROOT /var/www/html/public
 RUN sed -ri -e "s!/var/www/html!${APACHE_DOCUMENT_ROOT}!g" /etc/apache2/sites-available/*.conf \
     && sed -ri -e "s!/var/www/!${APACHE_DOCUMENT_ROOT}!g" /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf \
     && a2enmod rewrite headers
+
+# PHP 8.6 images no longer bundle mbstring.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libonig-dev \
+    && docker-php-ext-install mbstring \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /var/www/html
 
